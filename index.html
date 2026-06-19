@@ -1,0 +1,2198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>TV PLUS - Canales en Vivo</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Video.js -->
+    <link href="https://vjs.zencdn.net/7.20.3/video-js.css" rel="stylesheet">
+    <script src="https://vjs.zencdn.net/7.20.3/video.min.js"></script>
+    <!-- HLS.js -->
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+    <!-- DASH.js -->
+    <script src="https://cdn.dashjs.org/latest/dash.all.min.js"></script>
+    <style>
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .page { display: none; }
+        .page.active { display: block; }
+        .channel-card {
+            transition: transform 0.2s, box-shadow 0.2s;
+            cursor: pointer;
+            position: relative;
+        }
+        .channel-card:hover {
+            transform: scale(1.05);
+            box-shadow: 0 10px 20px rgba(0,0,0,0.3);
+        }
+        .live-badge {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            background: #ef4444;
+            color: white;
+            font-size: 10px;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-weight: bold;
+            animation: pulse 1.5s infinite;
+            z-index: 10;
+        }
+        .views-badge {
+            position: absolute;
+            bottom: 35px;
+            left: 8px;
+            background: rgba(0,0,0,0.7);
+            color: white;
+            font-size: 9px;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-weight: 500;
+            z-index: 10;
+            backdrop-filter: blur(4px);
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        .views-badge i {
+            color: #fbbf24;
+            margin-right: 3px;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.6; }
+        }
+        .player-container {
+            background: #000;
+            position: relative;
+            min-height: 300px;
+        }
+        .video-js {
+            width: 100%;
+            height: 100%;
+        }
+        .channel-card img {
+            background: #1a1a2e;
+            min-height: 120px;
+            object-fit: cover;
+        }
+        #player-container iframe {
+            width: 100%;
+            height: 100%;
+            border: none;
+        }
+        .category-card {
+            background: linear-gradient(135deg, #1e293b, #0f172a);
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+        .category-card:hover {
+            transform: scale(1.05);
+            box-shadow: 0 10px 25px rgba(239, 68, 68, 0.2);
+        }
+        .loading-spinner {
+            border: 4px solid rgba(255,255,255,0.1);
+            border-top: 4px solid #ef4444;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .player-overlay {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 10;
+            text-align: center;
+            color: white;
+        }
+        .reconnect-btn {
+            background: #ef4444;
+            padding: 10px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.3s;
+            border: none;
+            color: white;
+            font-weight: bold;
+        }
+        .reconnect-btn:hover {
+            background: #dc2626;
+        }
+        .support-card {
+            background: linear-gradient(135deg, #1e293b, #0f172a);
+            border: 1px solid #334155;
+            transition: all 0.3s ease;
+        }
+        .support-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+            border-color: #ef4444;
+        }
+        .donation-btn-main {
+            background: linear-gradient(135deg, #f59e0b, #d97706);
+            transition: all 0.3s ease;
+            border: 2px solid #fbbf24;
+        }
+        .donation-btn-main:hover {
+            transform: scale(1.05);
+            box-shadow: 0 10px 30px rgba(251, 191, 36, 0.3);
+        }
+        .donation-option {
+            background: linear-gradient(135deg, #1e293b, #0f172a);
+            border: 1px solid #334155;
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+        .donation-option:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+        }
+        .donation-option.paypal:hover { border-color: #0070ba; }
+        .donation-option.bank:hover { border-color: #fbbf24; }
+        .donation-option.crypto:hover { border-color: #f7931a; }
+        .donation-option.qr:hover { border-color: #10b981; }
+        
+        .telegram-channel-card {
+            background: linear-gradient(135deg, #0088cc, #003d66);
+            border: 2px solid #00a3ff;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+        .telegram-channel-card::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: radial-gradient(circle, rgba(0, 163, 255, 0.1) 0%, transparent 70%);
+            animation: pulseGlow 3s ease-in-out infinite;
+        }
+        @keyframes pulseGlow {
+            0%, 100% { transform: scale(1); opacity: 0.5; }
+            50% { transform: scale(1.2); opacity: 1; }
+        }
+        .telegram-channel-card:hover {
+            transform: scale(1.05);
+            box-shadow: 0 10px 30px rgba(0, 163, 255, 0.4);
+            border-color: #66d0ff;
+        }
+        .telegram-channel-card .icon-container {
+            background: rgba(255, 255, 255, 0.15);
+            border-radius: 50%;
+            padding: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 44px;
+            height: 44px;
+        }
+        .telegram-channel-card .join-btn {
+            background: rgba(255, 255, 255, 0.2);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            transition: all 0.3s ease;
+            padding: 4px 12px;
+            border-radius: 6px;
+            font-size: 12px;
+        }
+        .telegram-channel-card .join-btn:hover {
+            background: rgba(255, 255, 255, 0.3);
+            transform: scale(1.05);
+        }
+
+        .admin-main-btn {
+            background: linear-gradient(135deg, #0088cc, #003d66);
+            transition: all 0.3s ease;
+            border: 2px solid #00a3ff;
+        }
+        .admin-main-btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 10px 30px rgba(0, 163, 255, 0.4);
+        }
+
+        .admin-option {
+            background: linear-gradient(135deg, #1e293b, #0f172a);
+            border: 1px solid #334155;
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+        .admin-option:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+            border-color: #0088cc;
+        }
+        .admin-option .admin-avatar-img {
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            object-fit: cover;
+            border: 2px solid #0088cc;
+        }
+        .admin-option .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 6px;
+        }
+        .admin-option .status-dot.online {
+            background: #34d399;
+            animation: pulseDot 2s infinite;
+        }
+        @keyframes pulseDot {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+
+        .email-btn {
+            background: #ea4335;
+            transition: all 0.3s ease;
+        }
+        .email-btn:hover {
+            background: #c5221f;
+            transform: scale(1.05);
+        }
+        .profile-section {
+            border-bottom: 1px solid #334155;
+            padding-bottom: 20px;
+            margin-bottom: 20px;
+        }
+        .profile-section:last-child {
+            border-bottom: none;
+            margin-bottom: 0;
+        }
+        .donation-modal-content {
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+        .donation-modal-content::-webkit-scrollbar {
+            width: 6px;
+        }
+        .donation-modal-content::-webkit-scrollbar-track {
+            background: #1e293b;
+            border-radius: 10px;
+        }
+        .donation-modal-content::-webkit-scrollbar-thumb {
+            background: #f59e0b;
+            border-radius: 10px;
+        }
+        .back-to-categories {
+            display: none;
+        }
+        .back-to-categories.visible {
+            display: inline-block;
+        }
+        .category-channels-grid {
+            display: none;
+        }
+        .category-channels-grid.visible {
+            display: grid;
+        }
+        .categories-grid.visible {
+            display: grid;
+        }
+        .copy-btn {
+            transition: all 0.2s ease;
+        }
+        .copy-btn:hover {
+            transform: scale(1.1);
+            color: #34d399;
+        }
+        .admin-modal-content {
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+        .admin-modal-content::-webkit-scrollbar {
+            width: 6px;
+        }
+        .admin-modal-content::-webkit-scrollbar-track {
+            background: #1e293b;
+            border-radius: 10px;
+        }
+        .admin-modal-content::-webkit-scrollbar-thumb {
+            background: #0088cc;
+            border-radius: 10px;
+        }
+        .app-footer {
+            border-top: 1px solid #1e293b;
+            padding-top: 16px;
+            margin-top: 16px;
+        }
+        .faq-content {
+            max-height: 60vh;
+            overflow-y: auto;
+            padding-right: 8px;
+        }
+        .faq-content::-webkit-scrollbar {
+            width: 6px;
+        }
+        .faq-content::-webkit-scrollbar-track {
+            background: #1e293b;
+            border-radius: 10px;
+        }
+        .faq-content::-webkit-scrollbar-thumb {
+            background: #ef4444;
+            border-radius: 10px;
+        }
+        .faq-content::-webkit-scrollbar-thumb:hover {
+            background: #dc2626;
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-white font-sans">
+
+    <div id="app-container" class="max-w-4xl mx-auto pb-24">
+
+        <!-- Main Content Area -->
+        <main class="main-content">
+
+            <!-- Home Page (Canales) -->
+            <div id="home-page" class="page active p-4">
+                <header class="flex justify-between items-center mb-6">
+                    <h1 class="text-3xl font-bold text-white">TV<span class="text-red-500">PLUS</span></h1>
+                    <div class="flex items-center gap-3">
+                        <i class="fas fa-tv text-xl text-gray-400"></i>
+                        <i class="fas fa-user-circle text-xl text-gray-400"></i>
+                    </div>
+                </header>
+                
+                <div id="banner-carousel" class="relative w-full h-48 md:h-64 rounded-xl overflow-hidden mb-8 shadow-lg">
+                </div>
+
+                <div id="channels-carousels-container">
+                </div>
+
+                <div class="app-footer text-center text-xs text-gray-500 mt-8">
+                    <p>Creadores @FUKYTEMPOR = @xm_626</p>
+                    <p class="mt-1">© 2026 TV PLUS - Todos los derechos reservados</p>
+                </div>
+            </div>
+
+            <!-- Search Page -->
+            <div id="search-page" class="page p-4">
+                <h2 class="text-2xl font-bold mb-4">Buscar Canales</h2>
+                <div class="relative">
+                    <input type="text" id="search-input" class="w-full bg-slate-800 text-white rounded-lg p-3 pl-10 focus:outline-none focus:ring-2 focus:ring-red-600" placeholder="Buscar canal por nombre...">
+                    <i class="fas fa-search absolute left-3 top-3.5 text-gray-400"></i>
+                </div>
+                <div id="search-results" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 mt-6">
+                </div>
+
+                <div class="app-footer text-center text-xs text-gray-500 mt-8">
+                    <p>Creadores @FUKYTEMPOR = @xm_626</p>
+                    <p class="mt-1">© 2026 TV PLUS - Todos los derechos reservados</p>
+                </div>
+            </div>
+
+            <!-- Categories Page -->
+            <div id="categories-page" class="page p-4">
+                <div class="flex items-center mb-4">
+                    <button id="back-to-categories-btn" class="back-to-categories text-gray-400 hover:text-white mr-3">
+                        <i class="fas fa-arrow-left text-xl"></i>
+                    </button>
+                    <h2 id="categories-title" class="text-2xl font-bold">Todas las Categorías</h2>
+                </div>
+                
+                <div id="categories-grid" class="categories-grid grid grid-cols-2 md:grid-cols-3 gap-4">
+                </div>
+
+                <div id="category-channels-grid" class="category-channels-grid grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+                </div>
+
+                <div class="app-footer text-center text-xs text-gray-500 mt-8">
+                    <p>Creadores @FUKYTEMPOR = @xm_626</p>
+                    <p class="mt-1">© 2026 TV PLUS - Todos los derechos reservados</p>
+                </div>
+            </div>
+
+            <!-- Profile Page -->
+            <div id="profile-page" class="page p-4">
+                <h2 class="text-2xl font-bold mb-6">Mi Perfil</h2>
+                
+                <div class="profile-section">
+                    <div id="logged-in-view" class="hidden text-center">
+                        <i class="fas fa-user-circle text-6xl text-red-500 mb-4"></i>
+                        <p class="text-lg mb-2">¡Bienvenido!</p>
+                        <p id="user-email" class="text-gray-400 mb-6"></p>
+                        <button id="logout-btn" class="w-full bg-red-600 hover:bg-red-700 rounded-lg p-3 font-semibold">Cerrar Sesión</button>
+                    </div>
+
+                    <div id="auth-forms-view">
+                        <div id="login-container">
+                            <form id="login-form" class="bg-slate-800 p-6 rounded-lg">
+                                <h3 class="text-xl font-semibold mb-4">Iniciar Sesión</h3>
+                                <input type="email" id="login-email" class="w-full bg-slate-700 rounded p-3 mb-3 focus:outline-none focus:ring-2 focus:ring-red-600" placeholder="Email" required>
+                                <input type="password" id="login-password" class="w-full bg-slate-700 rounded p-3 mb-4 focus:outline-none focus:ring-2 focus:ring-red-600" placeholder="Contraseña" required>
+                                <button type="submit" class="w-full bg-red-600 hover:bg-red-700 rounded-lg p-3 font-semibold">Ingresar</button>
+                            </form>
+                            <p class="text-center text-sm text-gray-400 mt-4">
+                                ¿No tienes cuenta? <button id="show-signup-btn" class="font-semibold text-red-500 hover:underline focus:outline-none">Regístrate</button>
+                            </p>
+                        </div>
+
+                        <div id="signup-container" class="hidden">
+                            <form id="signup-form" class="bg-slate-800 p-6 rounded-lg">
+                                <h3 class="text-xl font-semibold mb-4">Registrarse</h3>
+                                <input type="email" id="signup-email" class="w-full bg-slate-700 rounded p-3 mb-3 focus:outline-none focus:ring-2 focus:ring-red-600" placeholder="Email" required>
+                                <input type="password" id="signup-password" class="w-full bg-slate-700 rounded p-3 mb-4 focus:outline-none focus:ring-2 focus:ring-red-600" placeholder="Contraseña (mín. 6 caracteres)" required>
+                                <button type="submit" class="w-full bg-gray-600 hover:bg-gray-700 rounded-lg p-3 font-semibold">Crear Cuenta</button>
+                            </form>
+                            <p class="text-center text-sm text-gray-400 mt-4">
+                                ¿Ya tienes cuenta? <button id="show-login-btn" class="font-semibold text-red-500 hover:underline focus:outline-none">Iniciar Sesión</button>
+                            </p>
+                        </div>
+                    </div>
+                    <p id="auth-error" class="text-red-500 mt-4 text-center"></p>
+                </div>
+
+                <!-- Soporte -->
+                <div class="profile-section">
+                    <h3 class="text-xl font-semibold mb-4 flex items-center">
+                        <i class="fas fa-headset text-red-500 mr-3"></i>
+                        Soporte
+                    </h3>
+                    <p class="text-gray-400 text-sm mb-4">Conéctate con nosotros a través de Telegram o correo electrónico:</p>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <!-- Canal de Telegram -->
+                        <a href="https://t.me/+MTV3aFdLPlE4Y2Vh" 
+                           target="_blank" 
+                           class="telegram-channel-card p-4 rounded-lg flex items-center gap-4 relative z-10">
+                            <div class="icon-container flex-shrink-0">
+                                <i class="fab fa-telegram-plane text-2xl text-white"></i>
+                            </div>
+                            <div class="flex-1">
+                                <p class="font-semibold text-white">Nuestro Canal Oficial</p>
+                                <p class="text-xs text-blue-200">@TVPLUS_Oficial</p>
+                            </div>
+                            <div class="join-btn text-white text-xs font-semibold flex items-center gap-1">
+                                <i class="fas fa-arrow-right"></i>
+                                Unirse
+                            </div>
+                        </a>
+
+                        <!-- Botón de Administradores -->
+                        <button onclick="openAdminModal()" 
+                                class="admin-main-btn p-4 rounded-lg flex items-center gap-4 text-white font-semibold">
+                            <i class="fab fa-telegram-plane text-2xl"></i>
+                            <span class="flex-1 text-left">Administradores</span>
+                            <i class="fas fa-chevron-right"></i>
+                        </button>
+
+                        <!-- Correo Electrónico -->
+                        <div onclick="alert('⏳ Correo electrónico disponible próximamente')"
+                             class="support-card p-4 rounded-lg flex items-center gap-4 opacity-50 cursor-pointer">
+                            <i class="fas fa-envelope text-3xl text-gray-500"></i>
+                            <div class="flex-1">
+                                <p class="font-semibold text-gray-400">Correo Electrónico</p>
+                                <p class="text-xs text-gray-500">Próximamente</p>
+                            </div>
+                            <i class="fas fa-chevron-right text-gray-500"></i>
+                        </div>
+                    </div>
+
+                    <!-- Centro de Ayuda -->
+                    <div class="mt-4">
+                        <div onclick="showFaq()" class="w-full bg-slate-700 hover:bg-slate-600 rounded-lg p-3 font-semibold transition flex items-center justify-center gap-3 cursor-pointer">
+                            <i class="fas fa-question-circle text-blue-400"></i>
+                            <span>Centro de Ayuda</span>
+                            <i class="fas fa-chevron-right text-gray-400"></i>
+                        </div>
+                    </div>
+
+                    <!-- FAQ Modal -->
+                    <div id="faq-modal" class="fixed inset-0 bg-black/80 flex items-center justify-center z-50 hidden" onclick="if(event.target===this)closeFaq()">
+                        <div class="bg-slate-800 p-6 rounded-xl max-w-lg w-full mx-4">
+                            <div class="flex justify-between items-center mb-4">
+                                <h3 class="text-xl font-bold">❓ Centro de Ayuda</h3>
+                                <button onclick="closeFaq()" class="text-gray-400 hover:text-white">
+                                    <i class="fas fa-times text-2xl"></i>
+                                </button>
+                            </div>
+                            <div class="faq-content">
+                                <div class="space-y-4">
+                                    <div>
+                                        <p class="font-semibold text-red-400">¿Cómo ver un canal?</p>
+                                        <p class="text-sm text-gray-300">Haz clic en cualquier canal de la pantalla principal.</p>
+                                    </div>
+                                    <div>
+                                        <p class="font-semibold text-red-400">¿No se ve el canal?</p>
+                                        <p class="text-sm text-gray-300">Usa "Reconectar" o cambia de calidad.</p>
+                                    </div>
+                                    <div>
+                                        <p class="font-semibold text-red-400">¿Cómo buscar un canal?</p>
+                                        <p class="text-sm text-gray-300">Usa el ícono de búsqueda en la barra inferior.</p>
+                                    </div>
+                                    <div>
+                                        <p class="font-semibold text-red-400">¿Cómo crear una cuenta?</p>
+                                        <p class="text-sm text-gray-300">Ve a la sección "Perfil" y haz clic en "Regístrate".</p>
+                                    </div>
+                                    <div>
+                                        <p class="font-semibold text-red-400">¿Qué hago si no carga?</p>
+                                        <p class="text-sm text-gray-300">Verifica tu conexión a internet. También puedes probar con otro canal o contactar a soporte.</p>
+                                    </div>
+                                    <div>
+                                        <p class="font-semibold text-red-400">¿Cómo reportar un problema?</p>
+                                        <p class="text-sm text-gray-300">Contacta a los administradores por Telegram o envía un correo a soporte@tvplus.com.</p>
+                                    </div>
+                                    <div>
+                                        <p class="font-semibold text-red-400">¿Los canales son gratis?</p>
+                                        <p class="text-sm text-gray-300">Sí, todos los canales son completamente gratis.</p>
+                                    </div>
+                                    <div>
+                                        <p class="font-semibold text-red-400">¿Cómo apoyar el proyecto?</p>
+                                        <p class="text-sm text-gray-300">Puedes hacer una donación en la sección "Apóyanos" o compartir la app con tus amigos.</p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="mt-4 pt-3 border-t border-slate-700">
+                                <button onclick="closeFaq()" class="w-full bg-gray-600 hover:bg-gray-700 py-2 rounded-lg font-semibold transition">
+                                    Cerrar
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Donaciones -->
+                <div class="profile-section">
+                    <h3 class="text-xl font-semibold mb-4 flex items-center">
+                        <i class="fas fa-heart text-yellow-500 mr-3"></i>
+                        Apóyanos
+                    </h3>
+                    <p class="text-gray-400 text-sm mb-4">Tu apoyo nos ayuda a mantener el servicio.</p>
+                    
+                    <button onclick="alert('⏳ Donaciones disponibles próximamente')"
+                            class="donation-btn-main w-full p-4 rounded-xl flex items-center justify-center gap-4 text-white font-bold text-lg">
+                        <i class="fas fa-hand-holding-heart text-2xl"></i>
+                        <span>Haz una Donación</span>
+                        <i class="fas fa-chevron-right"></i>
+                    </button>
+                </div>
+
+                <div class="text-center text-xs text-gray-500 mt-4">
+                    <p>Creadores @FUKYTEMPOR = @xm_626</p>
+                    <p class="mt-1">© 2026 TV PLUS - Todos los derechos reservados</p>
+                </div>
+            </div>
+
+            <!-- Channel Player Page -->
+            <div id="player-page" class="page">
+                <div class="relative bg-black min-h-screen">
+                    <button onclick="goBack()" class="absolute top-4 left-4 z-20 bg-black/50 w-10 h-10 rounded-full flex items-center justify-center hover:bg-black/70 transition">
+                        <i class="fas fa-arrow-left text-white"></i>
+                    </button>
+                    <div id="player-container" class="player-container w-full h-[300px] md:h-[500px]">
+                        <div class="player-overlay" id="player-overlay">
+                            <div class="loading-spinner mx-auto mb-4"></div>
+                            <p class="text-gray-300">Cargando stream...</p>
+                        </div>
+                    </div>
+                    <div id="channel-info" class="p-4">
+                        <h2 id="channel-title" class="text-2xl font-bold"></h2>
+                        <p id="channel-description" class="text-gray-400 mt-2"></p>
+                        <div class="flex flex-wrap items-center gap-4 mt-4">
+                            <span id="channel-category" class="bg-slate-800 px-3 py-1 rounded-full text-sm"></span>
+                            <span id="channel-country" class="bg-slate-800 px-3 py-1 rounded-full text-sm"></span>
+                            <span class="bg-red-600 px-3 py-1 rounded-full text-sm animate-pulse">EN VIVO</span>
+                            <span id="stream-status" class="bg-yellow-600 px-3 py-1 rounded-full text-sm hidden">Conectando...</span>
+                            <span id="views-count" class="bg-slate-800 px-3 py-1 rounded-full text-sm">
+                                <i class="fas fa-eye text-yellow-500 mr-1"></i>
+                                <span id="views-number">0</span> vistas
+                            </span>
+                        </div>
+                        <div class="mt-4 flex gap-2">
+                            <button onclick="reconnectStream()" class="reconnect-btn text-sm">
+                                <i class="fas fa-sync-alt mr-2"></i>Reconectar
+                            </button>
+                            <button onclick="changeQuality()" class="bg-slate-700 hover:bg-slate-600 px-4 py-2 rounded-lg text-sm transition">
+                                <i class="fas fa-cog mr-2"></i>Calidad
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- Bottom Navigation -->
+        <nav class="fixed bottom-0 left-0 right-0 max-w-4xl mx-auto h-20 bg-slate-800/80 backdrop-blur-sm border-t border-slate-700 z-50">
+            <div class="flex justify-around items-center h-full">
+                <button data-page="home-page" class="nav-btn text-red-500 flex flex-col items-center">
+                    <i class="fas fa-tv text-2xl"></i>
+                    <span class="text-xs mt-1">Canales</span>
+                </button>
+                <button data-page="search-page" class="nav-btn text-gray-400 flex flex-col items-center">
+                    <i class="fas fa-search text-2xl"></i>
+                    <span class="text-xs mt-1">Buscar</span>
+                </button>
+                <button data-page="categories-page" class="nav-btn text-gray-400 flex flex-col items-center">
+                    <i class="fas fa-th-large text-2xl"></i>
+                    <span class="text-xs mt-1">Categorías</span>
+                </button>
+                <button data-page="profile-page" class="nav-btn text-gray-400 flex flex-col items-center">
+                    <i class="fas fa-user text-2xl"></i>
+                    <span class="text-xs mt-1">Perfil</span>
+                </button>
+            </div>
+        </nav>
+    </div>
+
+    <!-- MODAL DE ADMINISTRADORES -->
+    <div id="admin-modal" class="fixed inset-0 bg-black/80 flex items-center justify-center z-50 hidden" onclick="if(event.target===this)closeAdminModal()">
+        <div class="bg-slate-800 p-6 rounded-xl max-w-lg w-full mx-4">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-xl font-bold flex items-center">
+                    <i class="fas fa-user-shield text-blue-400 mr-3"></i>
+                    Administradores
+                </h3>
+                <button onclick="closeAdminModal()" class="text-gray-400 hover:text-white">
+                    <i class="fas fa-times text-2xl"></i>
+                </button>
+            </div>
+            
+            <div class="admin-modal-content space-y-3">
+                <p class="text-sm text-gray-400 mb-3">Contacta con cualquiera de nuestros administradores:</p>
+
+                <!-- Admin 1 -->
+                <a href="https://t.me/fukytempor" 
+                   target="_blank" 
+                   class="admin-option p-4 rounded-lg flex items-center gap-4">
+                    <img src="https://ui-avatars.com/api/?name=Admin+1&background=0088cc&color=fff&size=44" 
+                         alt="Admin 1" 
+                         class="admin-avatar-img">
+                    <div class="flex-1">
+                        <p class="font-semibold text-white flex items-center gap-2">
+                            Admin 1
+                            <span class="status-dot online"></span>
+                        </p>
+                        <p class="text-xs text-gray-400">ADMIN LARRY</p>
+                        <p class="text-xs text-blue-400">Disponible ahora</p>
+                    </div>
+                    <i class="fab fa-telegram text-2xl text-blue-400"></i>
+                </a>
+
+                <!-- Admin 2 -->
+                <a href="https://t.me/xm_626" 
+                   target="_blank" 
+                   class="admin-option p-4 rounded-lg flex items-center gap-4">
+                    <img src="https://ui-avatars.com/api/?name=Admin+2&background=0088cc&color=fff&size=44" 
+                         alt="Admin 2" 
+                         class="admin-avatar-img">
+                    <div class="flex-1">
+                        <p class="font-semibold text-white flex items-center gap-2">
+                            Admin 2
+                            <span class="status-dot online"></span>
+                        </p>
+                        <p class="text-xs text-gray-400">ADMIN X1X</p>
+                        <p class="text-xs text-blue-400">Disponible ahora</p>
+                    </div>
+                    <i class="fab fa-telegram text-2xl text-blue-400"></i>
+                </a>
+
+                <div class="mt-4 pt-3 border-t border-slate-700">
+                    <button onclick="closeAdminModal()" class="w-full bg-gray-600 hover:bg-gray-700 py-2 rounded-lg font-semibold transition">
+                        Cerrar
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL DE DONACIONES -->
+    <div id="donation-modal" class="fixed inset-0 bg-black/80 flex items-center justify-center z-50 hidden" onclick="if(event.target===this)closeDonationModal()">
+        <div class="bg-slate-800 p-6 rounded-xl max-w-lg w-full mx-4">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-xl font-bold flex items-center">
+                    <i class="fas fa-hand-holding-heart text-yellow-500 mr-3"></i>
+                    Opciones de Donación
+                </h3>
+                <button onclick="closeDonationModal()" class="text-gray-400 hover:text-white">
+                    <i class="fas fa-times text-2xl"></i>
+                </button>
+            </div>
+            
+            <div class="donation-modal-content space-y-3">
+                <p class="text-sm text-gray-400 mb-3">Elige el método que prefieras:</p>
+
+                <div class="donation-option paypal p-4 rounded-lg flex items-center gap-4" onclick="openPayPal()">
+                    <i class="fab fa-paypal text-4xl text-blue-400"></i>
+                    <div class="flex-1">
+                        <p class="font-semibold text-white">PayPal</p>
+                        <p class="text-xs text-gray-400">Donación segura</p>
+                    </div>
+                    <i class="fas fa-arrow-right text-gray-400"></i>
+                </div>
+
+                <div class="donation-option bank p-4 rounded-lg flex items-center gap-4" onclick="openBankInfo()">
+                    <i class="fas fa-university text-4xl text-yellow-400"></i>
+                    <div class="flex-1">
+                        <p class="font-semibold text-white">Transferencia Bancaria</p>
+                        <p class="text-xs text-gray-400">Datos de cuenta</p>
+                    </div>
+                    <i class="fas fa-chevron-down text-gray-400"></i>
+                </div>
+
+                <div id="bank-info-content" class="hidden bg-slate-700/50 p-4 rounded-lg space-y-2 ml-4">
+                    <div class="bg-slate-800 p-2 rounded">
+                        <p class="text-xs text-gray-400">Banco</p>
+                        <p class="font-semibold text-sm">Banco de Venezuela</p>
+                    </div>
+                    <div class="bg-slate-800 p-2 rounded">
+                        <p class="text-xs text-gray-400">Cuenta</p>
+                        <p class="font-semibold text-sm">0102-0123-45-67890123</p>
+                    </div>
+                    <div class="bg-slate-800 p-2 rounded">
+                        <p class="text-xs text-gray-400">Titular</p>
+                        <p class="font-semibold text-sm">TV PLUS C.A.</p>
+                    </div>
+                </div>
+
+                <div class="donation-option crypto p-4 rounded-lg flex items-center gap-4" onclick="openCryptoInfo()">
+                    <i class="fab fa-bitcoin text-4xl text-yellow-400"></i>
+                    <div class="flex-1">
+                        <p class="font-semibold text-white">Criptomonedas</p>
+                        <p class="text-xs text-gray-400">BTC, ETH, USDT</p>
+                    </div>
+                    <i class="fas fa-chevron-down text-gray-400"></i>
+                </div>
+
+                <div id="crypto-info-content" class="hidden bg-slate-700/50 p-4 rounded-lg space-y-2 ml-4">
+                    <div class="bg-slate-800 p-2 rounded">
+                        <p class="text-xs text-gray-400">Bitcoin (BTC)</p>
+                        <p class="font-semibold text-xs break-all">bc1qxyz...abc123</p>
+                        <button onclick="copyText('bc1qxyz...abc123')" class="copy-btn text-blue-400 hover:text-blue-300 text-xs mt-1">
+                            <i class="fas fa-copy mr-1"></i>Copiar
+                        </button>
+                    </div>
+                </div>
+
+                <div class="donation-option qr p-4 rounded-lg flex items-center gap-4" onclick="openQRInfo()">
+                    <i class="fas fa-qrcode text-4xl text-green-400"></i>
+                    <div class="flex-1">
+                        <p class="font-semibold text-white">Pago Móvil / QR</p>
+                        <p class="text-xs text-gray-400">Escanea para donar</p>
+                    </div>
+                    <i class="fas fa-chevron-down text-gray-400"></i>
+                </div>
+
+                <div id="qr-info-content" class="hidden bg-slate-700/50 p-4 rounded-lg space-y-2 ml-4">
+                    <div class="bg-white p-4 rounded-lg text-center">
+                        <i class="fas fa-qrcode text-6xl text-black"></i>
+                        <p class="text-xs text-gray-500 mt-2">Escanea con tu app</p>
+                    </div>
+                </div>
+
+                <div class="mt-4 pt-3 border-t border-slate-700">
+                    <button onclick="closeDonationModal()" class="w-full bg-gray-600 hover:bg-gray-700 py-2 rounded-lg font-semibold transition">
+                        Cerrar
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+
+    <script>
+        // --- FIREBASE CONFIGURATION ---
+        const firebaseConfig = {
+            apiKey: "AIzaSyBJjZI02NCa2RtLEf0zhBN-cqZayxSLsLo",
+            authDomain: "tv-plus-71d33.firebaseapp.com",
+            databaseURL: "https://tv-plus-71d33-default-rtdb.firebaseio.com",
+            projectId: "tv-plus-71d33",
+            storageBucket: "tv-plus-71d33.firebasestorage.app",
+            messagingSenderId: "577956288962",
+            appId: "1:577956288962:web:93ceb1cf5958a841669e5b"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        const db = firebase.database();
+
+        // --- GLOBAL STATE ---
+        let allChannels = {};
+        let allCategories = {};
+        let currentBannerIndex = 0;
+        let bannerInterval;
+        let currentPlayer = null;
+        let hls = null;
+        let dashPlayer = null;
+        let currentChannelId = null;
+        let reconnectAttempts = 0;
+        const MAX_RECONNECT_ATTEMPTS = 5;
+        let reconnectTimeout = null;
+        
+        // --- VIEWS SYSTEM ---
+        let channelViews = {};
+        let userViewedChannels = {};
+        let currentUser = null;
+        let isViewRegistered = false;
+        let totalUsers = 0;
+
+        // --- UI ELEMENTS ---
+        const pages = document.querySelectorAll('.page');
+        const navBtns = document.querySelectorAll('.nav-btn');
+        const playerOverlay = document.getElementById('player-overlay');
+        const streamStatus = document.getElementById('stream-status');
+
+        // --- CONFIGURACIÓN HLS OPTIMIZADA ---
+        const HLS_OPTIMIZADO = {
+            enableWorker: true,
+            lowLatencyMode: true,
+            backbufferLength: 15,
+            maxBufferLength: 15,
+            maxMaxBufferLength: 20,
+            liveSyncDurationCount: 2,
+            liveMaxLatencyDurationCount: 6,
+            liveDurationInfinity: true,
+            liveBackBufferLength: 15,
+            fragLoadingTimeOut: 8000,
+            manifestLoadingTimeOut: 6000,
+            levelLoadingTimeOut: 6000,
+            startFragPrefetch: true,
+            testBandwidth: false,
+            progressive: true,
+            abrEwmaDefaultEstimate: 500000,
+            abrEwmaFastLive: 1,
+            abrEwmaSlowLive: 3,
+            abrEwmaDefaultLive: 2
+        };
+
+        // --- SPA NAVIGATION ---
+        const showPage = (pageId) => {
+            pages.forEach(page => {
+                page.classList.toggle('active', page.id === pageId);
+            });
+            navBtns.forEach(btn => {
+                btn.classList.toggle('text-red-500', btn.dataset.page === pageId);
+                btn.classList.toggle('text-gray-400', btn.dataset.page !== pageId);
+            });
+            window.scrollTo(0, 0);
+        };
+
+        navBtns.forEach(btn => {
+            btn.addEventListener('click', () => showPage(btn.dataset.page));
+        });
+        
+        const goBack = () => {
+            cleanupPlayer();
+            showPage('home-page');
+        };
+
+        // --- CLEANUP PLAYER MEJORADO ---
+        const cleanupPlayer = () => {
+            if (currentPlayer) {
+                try {
+                    currentPlayer.dispose();
+                } catch(e) {
+                    console.warn('Error al limpiar reproductor:', e);
+                }
+                currentPlayer = null;
+            }
+            if (hls) {
+                try {
+                    hls.destroy();
+                } catch(e) {
+                    console.warn('Error al destruir HLS:', e);
+                }
+                hls = null;
+            }
+            if (dashPlayer) {
+                try {
+                    dashPlayer.reset();
+                } catch(e) {
+                    console.warn('Error al resetear DASH:', e);
+                }
+                dashPlayer = null;
+            }
+            if (reconnectTimeout) {
+                clearTimeout(reconnectTimeout);
+                reconnectTimeout = null;
+            }
+            reconnectAttempts = 0;
+            currentChannelId = null;
+            isViewRegistered = false;
+            
+            if (playerOverlay) {
+                playerOverlay.style.display = 'flex';
+                playerOverlay.innerHTML = `
+                    <div class="loading-spinner mx-auto mb-4"></div>
+                    <p class="text-gray-300">Cargando stream...</p>
+                `;
+            }
+            if (streamStatus) {
+                streamStatus.classList.add('hidden');
+            }
+        };
+
+        // --- AUTH UI ELEMENTS ---
+        const loggedInView = document.getElementById('logged-in-view');
+        const authFormsView = document.getElementById('auth-forms-view');
+        const userEmailEl = document.getElementById('user-email');
+        const authErrorEl = document.getElementById('auth-error');
+        const loginContainer = document.getElementById('login-container');
+        const signupContainer = document.getElementById('signup-container');
+        const showSignupBtn = document.getElementById('show-signup-btn');
+        const showLoginBtn = document.getElementById('show-login-btn');
+
+        // --- AUTHENTICATION LOGIC ---
+        auth.onAuthStateChanged(user => {
+            authErrorEl.textContent = '';
+            if (user) {
+                currentUser = user;
+                loggedInView.classList.remove('hidden');
+                authFormsView.classList.add('hidden');
+                userEmailEl.textContent = user.email;
+                loadUserViewedChannels(user.uid);
+            } else {
+                currentUser = null;
+                loggedInView.classList.add('hidden');
+                authFormsView.classList.remove('hidden');
+                userEmailEl.textContent = '';
+                signupContainer.classList.add('hidden');
+                loginContainer.classList.remove('hidden');
+                userViewedChannels = {};
+            }
+        });
+
+        document.getElementById('signup-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const email = document.getElementById('signup-email').value;
+            const password = document.getElementById('signup-password').value;
+            auth.createUserWithEmailAndPassword(email, password)
+                .catch(error => authErrorEl.textContent = error.message);
+        });
+
+        document.getElementById('login-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const email = document.getElementById('login-email').value;
+            const password = document.getElementById('login-password').value;
+            auth.signInWithEmailAndPassword(email, password)
+                .catch(error => authErrorEl.textContent = error.message);
+        });
+
+        document.getElementById('logout-btn').addEventListener('click', () => {
+            auth.signOut();
+        });
+
+        showSignupBtn.addEventListener('click', () => {
+            loginContainer.classList.add('hidden');
+            signupContainer.classList.remove('hidden');
+            authErrorEl.textContent = '';
+        });
+
+        showLoginBtn.addEventListener('click', () => {
+            signupContainer.classList.add('hidden');
+            loginContainer.classList.remove('hidden');
+            authErrorEl.textContent = '';
+        });
+
+        // ================================================
+        // SISTEMA DE VISTAS - GLOBAL (4 o 6 vistas por usuario)
+        // ================================================
+
+        // Cargar canales vistos por el usuario
+        function loadUserViewedChannels(uid) {
+            db.ref(`userViews/${uid}`).on('value', snapshot => {
+                userViewedChannels = snapshot.val() || {};
+                console.log('📊 Canales vistos por el usuario:', Object.keys(userViewedChannels).length);
+            });
+        }
+
+        // Función para generar número aleatorio entre 4 y 6
+        function getRandomViews() {
+            // Genera 4, 5 o 6 aleatoriamente
+            return Math.floor(Math.random() * 3) + 4; // 4, 5 o 6
+        }
+
+        // Registrar vista - Aumenta vistas a TODOS los canales
+        function registerGlobalView() {
+            if (!currentUser) {
+                console.log('👤 Usuario no autenticado, no se registran vistas');
+                return;
+            }
+
+            const uid = currentUser.uid;
+
+            // Verificar si el usuario ya fue contado
+            db.ref(`userViews/${uid}/_global`).once('value', snapshot => {
+                if (snapshot.exists()) {
+                    console.log('👁️ Usuario ya fue contado globalmente, no se suman vistas');
+                    return;
+                }
+
+                // El usuario es nuevo - sumar 4-6 vistas a TODOS los canales
+                const viewsToAdd = getRandomViews();
+                console.log(`👁️ Nuevo usuario global, sumando ${viewsToAdd} vistas a TODOS los canales`);
+
+                // Marcar que el usuario ya fue contado
+                db.ref(`userViews/${uid}/_global`).set({
+                    viewedAt: Date.now(),
+                    viewsAdded: viewsToAdd
+                });
+
+                // Obtener todos los canales y sumar vistas a cada uno
+                db.ref('channels').once('value', snapshot => {
+                    const channels = snapshot.val() || {};
+                    const channelIds = Object.keys(channels);
+                    
+                    if (channelIds.length === 0) {
+                        console.log('📺 No hay canales para actualizar vistas');
+                        return;
+                    }
+
+                    console.log(`📺 Actualizando ${channelIds.length} canales con +${viewsToAdd} vistas cada uno`);
+
+                    // Actualizar cada canal
+                    const updates = {};
+                    channelIds.forEach(channelId => {
+                        updates[channelId] = viewsToAdd;
+                    });
+
+                    // Actualizar todos los canales en una sola operación
+                    const promises = channelIds.map(channelId => {
+                        return db.ref(`channelViews/${channelId}`).transaction((current) => {
+                            return (current || 0) + viewsToAdd;
+                        });
+                    });
+
+                    Promise.all(promises).then(() => {
+                        console.log(`✅ Vistas actualizadas: +${viewsToAdd} a ${channelIds.length} canales`);
+                        // Actualizar UI
+                        updateAllViews();
+                        // Mostrar notificación
+                        showToastMessage(`👁️ +${viewsToAdd} vistas a todos los canales`);
+                    }).catch(error => {
+                        console.error('Error al actualizar vistas globales:', error);
+                    });
+                });
+            });
+        }
+
+        // Inicializar vistas desde Firebase
+        function initViews() {
+            db.ref('channelViews').on('value', snapshot => {
+                channelViews = snapshot.val() || {};
+                updateAllViews();
+            });
+        }
+
+        // Actualizar todas las vistas en la UI
+        function updateAllViews() {
+            // Actualizar tarjetas de canales
+            document.querySelectorAll('.channel-card').forEach(card => {
+                const channelId = card.dataset.channelId;
+                if (channelId && channelViews[channelId]) {
+                    const viewsBadge = card.querySelector('.views-badge');
+                    if (viewsBadge) {
+                        viewsBadge.innerHTML = `<i class="fas fa-eye"></i> ${formatViews(channelViews[channelId])}`;
+                    }
+                }
+            });
+
+            // Actualizar contador en el reproductor
+            if (currentChannelId && channelViews[currentChannelId]) {
+                const viewsNumber = document.getElementById('views-number');
+                if (viewsNumber) {
+                    viewsNumber.textContent = formatViews(channelViews[currentChannelId]);
+                }
+            }
+        }
+
+        // Formatear vistas
+        function formatViews(views) {
+            if (views >= 1000) {
+                return (views / 1000).toFixed(1) + 'k';
+            }
+            return views.toString();
+        }
+
+        // --- DETECTOR DE IFRAME ---
+        const isIframeUrl = (url) => {
+            if (!url) return false;
+            const iframePatterns = [
+                /embed\.ksdjugfsddeports\.com/,
+                /deportes\.ksdjugfsddeports\.com/,
+                /stream\.php/,
+                /iframe/,
+                /player\.php/,
+                /embed2/
+            ];
+            return iframePatterns.some(pattern => pattern.test(url));
+        };
+
+        // ================================================
+        // NUEVO: SOPORTE PARA LISTAS M3U
+        // ================================================
+
+        // --- PARSER DE LISTAS M3U ---
+        function parseM3U(content) {
+            const lines = content.split('\n');
+            const channels = [];
+            let currentChannel = null;
+            
+            for (let line of lines) {
+                line = line.trim();
+                
+                if (line.startsWith('#EXTINF:')) {
+                    // Extraer el nombre del canal
+                    let name = '';
+                    const nameMatch = line.match(/,([^,]+)$/);
+                    if (nameMatch) {
+                        name = nameMatch[1].trim();
+                    } else {
+                        name = 'Canal sin nombre';
+                    }
+                    
+                    // Extraer tvg-logo y group-title si existen
+                    let logo = null;
+                    let group = null;
+                    const logoMatch = line.match(/tvg-logo="([^"]*)"/);
+                    if (logoMatch) logo = logoMatch[1];
+                    const groupMatch = line.match(/group-title="([^"]*)"/);
+                    if (groupMatch) group = groupMatch[1];
+                    
+                    currentChannel = {
+                        name: name,
+                        logo: logo,
+                        group: group || 'General',
+                        url: null
+                    };
+                } 
+                else if (line && !line.startsWith('#') && currentChannel) {
+                    // La URL del stream
+                    currentChannel.url = line;
+                    channels.push(currentChannel);
+                    currentChannel = null;
+                }
+            }
+            
+            return channels;
+        }
+
+        // --- CARGAR LISTA M3U DESDE URL ---
+        function loadM3UFromUrl(url) {
+            console.log('📥 Cargando lista M3U desde:', url);
+            
+            if (playerOverlay) {
+                playerOverlay.style.display = 'flex';
+                playerOverlay.innerHTML = `
+                    <div class="loading-spinner mx-auto mb-4"></div>
+                    <p class="text-gray-300">Cargando lista de canales...</p>
+                    <p class="text-xs text-gray-500 mt-2">Esto puede tomar unos segundos</p>
+                `;
+            }
+            
+            // Usar fetch con CORS
+            const fetchUrl = url;
+            
+            fetch(fetchUrl)
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                    }
+                    return response.text();
+                })
+                .then(content => {
+                    console.log('✅ Lista M3U cargada, procesando...');
+                    const channels = parseM3U(content);
+                    console.log(`📺 ${channels.length} canales encontrados`);
+                    
+                    if (channels.length === 0) {
+                        throw new Error('No se encontraron canales en la lista');
+                    }
+                    
+                    // Guardar en Firebase o mostrar
+                    showM3UChannelList(channels);
+                })
+                .catch(error => {
+                    console.error('❌ Error al cargar M3U:', error);
+                    
+                    if (playerOverlay) {
+                        playerOverlay.style.display = 'flex';
+                        playerOverlay.innerHTML = `
+                            <i class="fas fa-exclamation-triangle text-4xl text-red-500 mb-4"></i>
+                            <p class="text-gray-300">Error al cargar la lista M3U</p>
+                            <p class="text-sm text-gray-400 mt-2">${error.message}</p>
+                            <button onclick="goBack()" class="reconnect-btn mt-4">
+                                <i class="fas fa-arrow-left mr-2"></i>Volver
+                            </button>
+                        `;
+                    }
+                    updateStreamStatus('error');
+                });
+        }
+
+        // --- MOSTRAR LISTA DE CANALES M3U ---
+        function showM3UChannelList(channels) {
+            const playerContainer = document.getElementById('player-container');
+            
+            if (playerOverlay) playerOverlay.style.display = 'none';
+            updateStreamStatus('conectado');
+            
+            // Crear una lista de canales en el reproductor
+            let html = `
+                <div style="background: #0f172a; padding: 20px; color: white; height: 100%; overflow-y: auto; min-height: 400px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 1px solid #1e293b; padding-bottom: 15px;">
+                        <h3 style="font-size: 1.2rem; font-weight: bold; display: flex; align-items: center; gap: 10px;">
+                            <i class="fas fa-list" style="color: #ef4444;"></i>
+                            Lista M3U (${channels.length} canales)
+                        </h3>
+                        <button onclick="goBack()" style="background: #1e293b; border: none; color: white; padding: 5px 15px; border-radius: 5px; cursor: pointer;">
+                            <i class="fas fa-arrow-left mr-2"></i>Volver
+                        </button>
+                    </div>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px;">
+            `;
+            
+            channels.forEach((channel, index) => {
+                const logoHtml = channel.logo 
+                    ? `<img src="${channel.logo}" alt="${channel.name}" style="width: 100%; height: 80px; object-fit: cover; border-radius: 8px; background: #1a1a2e;">`
+                    : `<div style="width: 100%; height: 80px; background: #1a1a2e; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #6b7280; font-size: 0.8rem;">TV</div>`;
+                
+                html += `
+                    <div style="background: #1e293b; border-radius: 10px; overflow: hidden; cursor: pointer; transition: transform 0.2s; border: 1px solid #334155;"
+                         onclick="playM3UChannel('${index}', '${encodeURIComponent(JSON.stringify(channel))}')"
+                         onmouseover="this.style.transform='scale(1.05)'" 
+                         onmouseout="this.style.transform='scale(1)'">
+                        ${logoHtml}
+                        <div style="padding: 10px;">
+                            <p style="font-size: 0.8rem; font-weight: 600; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${channel.name}</p>
+                            ${channel.group && channel.group !== 'General' ? `<p style="font-size: 0.6rem; color: #9ca3af; text-align: center;">${channel.group}</p>` : ''}
+                            <span style="display: inline-block; background: #ef4444; font-size: 0.5rem; padding: 2px 8px; border-radius: 4px; margin-top: 5px; width: 100%; text-align: center;">LIVE</span>
+                        </div>
+                    </div>
+                `;
+            });
+            
+            html += `
+                    </div>
+                </div>
+            `;
+            
+            playerContainer.innerHTML = html;
+        }
+
+        // --- REPRODUCIR CANAL DESDE LISTA M3U ---
+        function playM3UChannel(index, encodedChannel) {
+            try {
+                const channel = JSON.parse(decodeURIComponent(encodedChannel));
+                console.log('🎬 Reproduciendo canal M3U:', channel.name);
+                console.log('📡 URL:', channel.url);
+                
+                if (!channel.url) {
+                    alert('Este canal no tiene URL válida');
+                    return;
+                }
+                
+                // Crear un canal temporal en allChannels
+                const tempId = 'm3u_' + Date.now();
+                allChannels[tempId] = {
+                    title: channel.name,
+                    description: `Canal desde lista M3U${channel.group ? ' - ' + channel.group : ''}`,
+                    category: channel.group || 'M3U',
+                    country: 'Desconocido',
+                    logoUrl: channel.logo || 'https://via.placeholder.com/200',
+                    streamUrl: channel.url
+                };
+                
+                // Reproducir usando la función playChannel existente
+                playChannel(tempId);
+                
+            } catch(e) {
+                console.error('Error al reproducir canal M3U:', e);
+                alert('Error al reproducir el canal');
+            }
+        }
+
+        // ================================================
+        // FUNCIÓN PRINCIPAL playChannel (MEJORADA CON SOPORTE M3U)
+        // ================================================
+
+        const playChannel = (channelId) => {
+            if (!channelId) {
+                console.error("ID de canal inválido");
+                return;
+            }
+
+            const channel = allChannels[channelId];
+            if (!channel) {
+                alert("El canal no existe");
+                return;
+            }
+
+            if (!channel.streamUrl || channel.streamUrl === '') {
+                alert("Este canal no tiene una URL de stream configurada");
+                return;
+            }
+
+            console.log('🎬 Reproduciendo canal:', channel.title);
+            console.log('📡 Stream URL:', channel.streamUrl);
+
+            // Limpiar player anterior
+            cleanupPlayer();
+            currentChannelId = channelId;
+            isViewRegistered = false;
+
+            // Registrar vista GLOBAL (primera vez del usuario en la app)
+            setTimeout(() => {
+                if (!isViewRegistered && currentUser) {
+                    registerGlobalView();
+                    isViewRegistered = true;
+                }
+            }, 2000);
+
+            const playerContainer = document.getElementById('player-container');
+            const channelTitle = document.getElementById('channel-title');
+            const channelDescription = document.getElementById('channel-description');
+            const channelCategory = document.getElementById('channel-category');
+            const channelCountry = document.getElementById('channel-country');
+            const viewsNumber = document.getElementById('views-number');
+
+            channelTitle.textContent = channel.title || 'Canal sin nombre';
+            channelDescription.textContent = channel.description || 'Disfruta de la programación en vivo';
+            channelCategory.textContent = channel.category || 'General';
+            channelCountry.textContent = channel.country || 'Internacional';
+            
+            // Actualizar vistas
+            if (channelViews[channelId]) {
+                viewsNumber.textContent = formatViews(channelViews[channelId]);
+            } else {
+                viewsNumber.textContent = '0';
+            }
+
+            const streamUrl = channel.streamUrl.trim();
+            
+            // Mostrar overlay de carga
+            if (playerOverlay) {
+                playerOverlay.style.display = 'flex';
+                playerOverlay.innerHTML = `
+                    <div class="loading-spinner mx-auto mb-4"></div>
+                    <p class="text-gray-300">Conectando al stream...</p>
+                    <p class="text-xs text-gray-500 mt-2">Optimizando velocidad de carga</p>
+                `;
+            }
+
+            // ============ NUEVO: DETECTAR Y CARGAR LISTA M3U ============
+            
+            // Si la URL termina en .m3u o .m3u8 (lista de reproducción)
+            if (streamUrl.includes('.m3u') || streamUrl.includes('m3u')) {
+                console.log('📋 URL detectada como lista M3U');
+                // Cargar la lista M3U
+                loadM3UFromUrl(streamUrl);
+                showPage('player-page');
+                return;
+            }
+            
+            // ============ REPRODUCCIÓN DE STREAM INDIVIDUAL ============
+            
+            // 1. Si es iframe - carga rápida
+            if (isIframeUrl(streamUrl)) {
+                console.log('📺 Reproduciendo como iframe (rápido):', streamUrl);
+                // Limpiar contenedor
+                playerContainer.innerHTML = '';
+                
+                // Crear iframe optimizado
+                const iframe = document.createElement('iframe');
+                iframe.src = streamUrl;
+                iframe.width = '100%';
+                iframe.height = '100%';
+                iframe.scrolling = 'no';
+                iframe.frameborder = '0';
+                iframe.allowfullscreen = 'true';
+                iframe.style.cssText = `
+                    min-height: 400px;
+                    background: #000;
+                    width: 100%;
+                    height: 100%;
+                    border: none;
+                `;
+                iframe.sandbox = 'allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-presentation';
+                iframe.allow = 'autoplay; encrypted-media; fullscreen';
+                iframe.loading = 'eager';
+                
+                // Agregar al contenedor
+                playerContainer.appendChild(iframe);
+                
+                // Ocultar overlay rápidamente
+                if (playerOverlay) playerOverlay.style.display = 'none';
+                updateStreamStatus('conectado');
+                showPage('player-page');
+                return;
+            }
+            
+            // 2. Si es HLS (.m3u8) - con configuración optimizada
+            if (isHlsUrl(streamUrl)) {
+                console.log('🎬 Reproduciendo como HLS (optimizado):', streamUrl);
+                // Crear elemento de video
+                const videoElement = document.createElement('video');
+                videoElement.id = 'live-player';
+                videoElement.className = 'video-js vjs-default-skin vjs-big-play-centered';
+                videoElement.controls = true;
+                videoElement.autoplay = true;
+                videoElement.playsinline = true;
+                videoElement.preload = 'auto';
+                videoElement.style.width = '100%';
+                videoElement.style.height = '100%';
+                videoElement.style.background = '#000';
+                
+                // Limpiar contenedor
+                playerContainer.innerHTML = '';
+                playerContainer.appendChild(videoElement);
+                
+                if (Hls.isSupported()) {
+                    // Crear instancia HLS con configuración optimizada
+                    hls = new Hls(HLS_OPTIMIZADO);
+                    hls.loadSource(streamUrl);
+                    hls.attachMedia(videoElement);
+                    
+                    // Ocultar overlay cuando se carga el manifiesto
+                    hls.on(Hls.Events.MANIFEST_PARSED, () => {
+                        if (playerOverlay) playerOverlay.style.display = 'none';
+                        updateStreamStatus('conectado');
+                        videoElement.play().catch(e => console.warn('Autoplay bloqueado:', e));
+                    });
+                    
+                    // Ocultar overlay cuando empieza a cargar fragmentos
+                    hls.on(Hls.Events.FRAG_LOADING, () => {
+                        if (playerOverlay) playerOverlay.style.display = 'none';
+                    });
+                    
+                    // Recuperación automática de errores
+                    hls.on(Hls.Events.ERROR, (event, data) => {
+                        console.warn('⚠️ Evento HLS:', data.type, data.details);
+                        
+                        if (data.fatal) {
+                            switch (data.type) {
+                                case Hls.ErrorTypes.NETWORK_ERROR:
+                                    console.log('🔄 Error de red - Intentando recuperar...');
+                                    hls.startLoad();
+                                    break;
+                                case Hls.ErrorTypes.MEDIA_ERROR:
+                                    console.log('🔄 Error de medios - Recuperando...');
+                                    hls.recoverMediaError();
+                                    break;
+                                default:
+                                    console.error('❌ Error fatal HLS:', data);
+                                    handleStreamError('Error en el stream HLS');
+                                    break;
+                            }
+                        }
+                    });
+                    
+                    // Manejar buffer vacío
+                    hls.on(Hls.Events.BUFFER_EMPTY, () => {
+                        console.log('⚠️ Buffer vacío - Intentando recuperar...');
+                    });
+                    
+                } else if (videoElement.canPlayType('application/vnd.apple.mpegurl')) {
+                    // Safari nativo
+                    videoElement.src = streamUrl;
+                    videoElement.addEventListener('loadedmetadata', () => {
+                        if (playerOverlay) playerOverlay.style.display = 'none';
+                        updateStreamStatus('conectado');
+                        videoElement.play().catch(e => console.warn('Autoplay bloqueado:', e));
+                    });
+                    videoElement.addEventListener('error', () => {
+                        handleStreamError('Error al cargar el stream');
+                    });
+                } else {
+                    showError('Tu navegador no soporta reproducción de streams HLS');
+                }
+                showPage('player-page');
+                return;
+            }
+            
+            // 3. Si es YouTube
+            if (isYouTubeUrl(streamUrl)) {
+                console.log('🎬 Reproduciendo como YouTube:', streamUrl);
+                playYouTubeStream(streamUrl);
+                showPage('player-page');
+                return;
+            }
+            
+            // 4. Si es DASH
+            if (isDashUrl(streamUrl)) {
+                console.log('🎬 Reproduciendo como DASH:', streamUrl);
+                playDashStream(streamUrl);
+                showPage('player-page');
+                return;
+            }
+            
+            // 5. Si es RTMP
+            if (isRtmpUrl(streamUrl)) {
+                console.log('🎬 Reproduciendo como RTMP:', streamUrl);
+                playRtmpStream(streamUrl);
+                showPage('player-page');
+                return;
+            }
+            
+            // 6. Fallback: intentar como iframe
+            console.log('⚠️ Tipo de URL desconocido, intentando como iframe');
+            const iframe = document.createElement('iframe');
+            iframe.src = streamUrl;
+            iframe.width = '100%';
+            iframe.height = '100%';
+            iframe.scrolling = 'no';
+            iframe.frameborder = '0';
+            iframe.allowfullscreen = 'true';
+            iframe.style.cssText = `
+                min-height: 400px;
+                background: #000;
+                width: 100%;
+                height: 100%;
+                border: none;
+            `;
+            iframe.sandbox = 'allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-presentation';
+            iframe.allow = 'autoplay; encrypted-media; fullscreen';
+            iframe.loading = 'eager';
+            
+            playerContainer.innerHTML = '';
+            playerContainer.appendChild(iframe);
+            
+            if (playerOverlay) playerOverlay.style.display = 'none';
+            updateStreamStatus('conectado');
+            showPage('player-page');
+        };
+
+        // --- DETECTORES DE URL ---
+        const isYouTubeUrl = (url) => {
+            return url.includes('youtube.com') || url.includes('youtu.be') || url.includes('youtube');
+        };
+
+        const isHlsUrl = (url) => {
+            // Excluir .m3u (listas) para que no se confundan con .m3u8 (streams)
+            return (url.includes('.m3u8') || url.includes('m3u8')) && !url.endsWith('.m3u');
+        };
+
+        const isDashUrl = (url) => {
+            return url.includes('.mpd') || url.includes('mpd');
+        };
+
+        const isRtmpUrl = (url) => {
+            return url.startsWith('rtmp://') || url.startsWith('rtmps://');
+        };
+
+        // --- REPRODUCCIÓN DE YOUTUBE ---
+        const playYouTubeStream = (url) => {
+            const videoId = extractYouTubeId(url);
+            if (videoId) {
+                const playerContainer = document.getElementById('player-container');
+                playerContainer.innerHTML = `
+                    <iframe id="youtube-player" 
+                        src="https://www.youtube.com/embed/${videoId}?autoplay=1&rel=0&controls=1&enablejsapi=1" 
+                        frameborder="0" 
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" 
+                        allowfullscreen
+                        style="width:100%;height:100%;">
+                    </iframe>
+                `;
+                if (playerOverlay) playerOverlay.style.display = 'none';
+                updateStreamStatus('conectado');
+            } else {
+                showError('No se pudo extraer el ID del video de YouTube');
+            }
+        };
+
+        // --- REPRODUCCIÓN DASH ---
+        const playDashStream = (url) => {
+            const playerContainer = document.getElementById('player-container');
+            playerContainer.innerHTML = `
+                <video id="dash-player" controls autoplay playsinline style="width:100%;height:100%;background:#000;"></video>
+            `;
+
+            const videoElement = document.getElementById('dash-player');
+
+            try {
+                dashPlayer = dashjs.MediaPlayer().create();
+                dashPlayer.initialize(videoElement, url, true);
+                
+                dashPlayer.on('error', (e) => {
+                    console.error('❌ Error DASH:', e);
+                    handleStreamError('Error en el stream DASH');
+                });
+                
+                dashPlayer.on('playbackStarted', () => {
+                    if (playerOverlay) playerOverlay.style.display = 'none';
+                    updateStreamStatus('conectado');
+                });
+                
+                dashPlayer.on('playbackStalled', () => {
+                    console.warn('⚠️ Stream DASH estancado');
+                });
+            } catch(e) {
+                console.error('Error al inicializar DASH:', e);
+                showError('Error al cargar stream DASH');
+            }
+        };
+
+        // --- REPRODUCCIÓN RTMP ---
+        const playRtmpStream = (url) => {
+            const playerContainer = document.getElementById('player-container');
+            playerContainer.innerHTML = `
+                <video id="rtmp-player" class="video-js vjs-default-skin" controls autoplay playsinline style="width:100%;height:100%;">
+                    <source src="${url}" type="rtmp/mp4">
+                </video>
+            `;
+
+            const videoElement = document.getElementById('rtmp-player');
+            
+            try {
+                currentPlayer = videojs(videoElement, {
+                    controls: true,
+                    autoplay: true,
+                    preload: 'auto',
+                    techOrder: ['html5', 'flash'],
+                    flash: {
+                        swf: 'https://cdnjs.cloudflare.com/ajax/libs/videojs-flash/2.2.1/video-js.swf'
+                    }
+                });
+                
+                currentPlayer.src({ src: url, type: 'rtmp/mp4' });
+                
+                currentPlayer.ready(() => {
+                    if (playerOverlay) playerOverlay.style.display = 'none';
+                    updateStreamStatus('conectado');
+                    currentPlayer.play();
+                });
+                
+                currentPlayer.on('error', () => {
+                    handleStreamError('Error en stream RTMP');
+                });
+            } catch(e) {
+                console.error('Error al reproducir RTMP:', e);
+                showError('Error al cargar stream RTMP');
+            }
+        };
+
+        // --- MANEJO DE ERRORES DE STREAM ---
+        const handleStreamError = (message) => {
+            console.error('❌ Error de stream:', message);
+            reconnectAttempts++;
+            
+            if (reconnectAttempts <= MAX_RECONNECT_ATTEMPTS) {
+                updateStreamStatus('reconectando');
+                if (playerOverlay) {
+                    playerOverlay.style.display = 'flex';
+                    playerOverlay.innerHTML = `
+                        <div class="loading-spinner mx-auto mb-4"></div>
+                        <p class="text-gray-300">Reconectando... (Intento ${reconnectAttempts}/${MAX_RECONNECT_ATTEMPTS})</p>
+                        <p class="text-xs text-gray-500 mt-2">El stream se está recuperando</p>
+                    `;
+                }
+                
+                // Espera progresiva: 2s, 3s, 4s, 5s, 6s
+                const tiempoEspera = 2000 + (reconnectAttempts - 1) * 1000;
+                reconnectTimeout = setTimeout(() => {
+                    if (currentChannelId) {
+                        console.log(`🔄 Intento de reconexión ${reconnectAttempts}`);
+                        playChannel(currentChannelId);
+                    }
+                }, tiempoEspera);
+            } else {
+                showError('No se pudo conectar al stream después de varios intentos');
+            }
+        };
+
+        // --- RECONECTAR MANUALMENTE ---
+        const reconnectStream = () => {
+            reconnectAttempts = 0;
+            if (currentChannelId) {
+                cleanupPlayer();
+                playChannel(currentChannelId);
+            }
+        };
+
+        // --- CAMBIAR CALIDAD (para HLS) ---
+        const changeQuality = () => {
+            if (hls) {
+                const levels = hls.levels;
+                if (levels && levels.length > 0) {
+                    const currentLevel = hls.currentLevel;
+                    const nextLevel = (currentLevel + 1) % levels.length;
+                    hls.currentLevel = nextLevel;
+                    console.log(`📊 Cambiando a nivel ${nextLevel}: ${levels[nextLevel].height}p`);
+                    alert(`Calidad cambiada a ${levels[nextLevel].height}p`);
+                } else {
+                    alert('No hay niveles de calidad disponibles');
+                }
+            } else {
+                alert('Cambio de calidad disponible solo para streams HLS');
+            }
+        };
+
+        // --- ACTUALIZAR ESTADO DEL STREAM ---
+        const updateStreamStatus = (status) => {
+            if (!streamStatus) return;
+            streamStatus.classList.remove('hidden', 'bg-yellow-600', 'bg-green-600', 'bg-red-600');
+            
+            switch(status) {
+                case 'conectado':
+                    streamStatus.textContent = '● Conectado';
+                    streamStatus.classList.add('bg-green-600');
+                    break;
+                case 'reconectando':
+                    streamStatus.textContent = '🔄 Reconectando...';
+                    streamStatus.classList.add('bg-yellow-600');
+                    break;
+                case 'error':
+                    streamStatus.textContent = '❌ Error';
+                    streamStatus.classList.add('bg-red-600');
+                    break;
+                default:
+                    streamStatus.textContent = 'Conectando...';
+                    streamStatus.classList.add('bg-yellow-600');
+            }
+        };
+
+        // --- MOSTRAR ERROR ---
+        const showError = (message) => {
+            alert(message);
+            if (playerOverlay) {
+                playerOverlay.style.display = 'flex';
+                playerOverlay.innerHTML = `
+                    <i class="fas fa-exclamation-triangle text-4xl text-red-500 mb-4"></i>
+                    <p class="text-gray-300">${message}</p>
+                    <button onclick="reconnectStream()" class="reconnect-btn mt-4">
+                        <i class="fas fa-sync-alt mr-2"></i>Reintentar
+                    </button>
+                `;
+            }
+            updateStreamStatus('error');
+        };
+
+        // --- EXTRACTOR DE YOUTUBE ID ---
+        const extractYouTubeId = (url) => {
+            const patterns = [
+                /(?:youtube\.com\/watch\?v=|youtu\.be\/)([^&?#]+)/,
+                /youtube\.com\/embed\/([^?]+)/,
+                /youtube\.com\/v\/([^?]+)/
+            ];
+            for (let pattern of patterns) {
+                const match = url.match(pattern);
+                if (match) return match[1];
+            }
+            return null;
+        };
+
+        // --- FUNCIONES DE ADMINISTRADORES ---
+        function openAdminModal() {
+            document.getElementById('admin-modal').classList.remove('hidden');
+        }
+
+        function closeAdminModal() {
+            document.getElementById('admin-modal').classList.add('hidden');
+        }
+
+        // --- FUNCIONES DE DONACIONES ---
+        function openDonationModal() {
+            document.getElementById('donation-modal').classList.remove('hidden');
+            document.getElementById('bank-info-content').classList.add('hidden');
+            document.getElementById('crypto-info-content').classList.add('hidden');
+            document.getElementById('qr-info-content').classList.add('hidden');
+        }
+
+        function closeDonationModal() {
+            document.getElementById('donation-modal').classList.add('hidden');
+            document.getElementById('bank-info-content').classList.add('hidden');
+            document.getElementById('crypto-info-content').classList.add('hidden');
+            document.getElementById('qr-info-content').classList.add('hidden');
+        }
+
+        function openPayPal() {
+            window.open('https://paypal.me/tvplus', '_blank');
+        }
+
+        function openBankInfo() {
+            const content = document.getElementById('bank-info-content');
+            content.classList.toggle('hidden');
+            document.getElementById('crypto-info-content').classList.add('hidden');
+            document.getElementById('qr-info-content').classList.add('hidden');
+        }
+
+        function openCryptoInfo() {
+            const content = document.getElementById('crypto-info-content');
+            content.classList.toggle('hidden');
+            document.getElementById('bank-info-content').classList.add('hidden');
+            document.getElementById('qr-info-content').classList.add('hidden');
+        }
+
+        function openQRInfo() {
+            const content = document.getElementById('qr-info-content');
+            content.classList.toggle('hidden');
+            document.getElementById('bank-info-content').classList.add('hidden');
+            document.getElementById('crypto-info-content').classList.add('hidden');
+        }
+
+        function copyText(text) {
+            navigator.clipboard.writeText(text).then(() => {
+                showToastMessage('✅ Copiado al portapapeles');
+            }).catch(() => {
+                const textarea = document.createElement('textarea');
+                textarea.value = text;
+                document.body.appendChild(textarea);
+                textarea.select();
+                document.execCommand('copy');
+                document.body.removeChild(textarea);
+                showToastMessage('✅ Copiado al portapapeles');
+            });
+        }
+
+        function showToastMessage(message) {
+            const existing = document.querySelector('.toast-message');
+            if (existing) existing.remove();
+            const toast = document.createElement('div');
+            toast.className = 'toast-message fixed bottom-24 left-1/2 transform -translate-x-1/2 bg-slate-800 px-6 py-3 rounded-lg shadow-lg z-50 border border-slate-700';
+            toast.innerHTML = `<p class="text-sm text-white">${message}</p>`;
+            document.body.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transition = 'opacity 0.3s';
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        // --- FAQ Functions ---
+        function showFaq() {
+            document.getElementById('faq-modal').classList.remove('hidden');
+        }
+        function closeFaq() {
+            document.getElementById('faq-modal').classList.add('hidden');
+        }
+
+        // --- FUNCIONES PARA CATEGORÍAS ---
+        function showCategoryChannels(categoryName) {
+            const categoriesGrid = document.getElementById('categories-grid');
+            const categoryChannelsGrid = document.getElementById('category-channels-grid');
+            const backBtn = document.getElementById('back-to-categories-btn');
+            const title = document.getElementById('categories-title');
+
+            const categoryChannels = Object.entries(allChannels).filter(([id, channel]) => 
+                channel && channel.category === categoryName && channel.logoUrl && channel.streamUrl
+            );
+
+            categoriesGrid.style.display = 'none';
+            categoryChannelsGrid.classList.add('visible');
+            categoryChannelsGrid.style.display = 'grid';
+            backBtn.classList.add('visible');
+            backBtn.style.display = 'inline-block';
+            title.textContent = `📺 ${categoryName} (${categoryChannels.length} canales)`;
+
+            if (categoryChannels.length > 0) {
+                categoryChannelsGrid.innerHTML = categoryChannels.map(([channelId, channel]) => {
+                    const views = channelViews[channelId] || 0;
+                    return `
+                    <div class="cursor-pointer channel-card relative" onclick="playChannel('${channelId}')" data-channel-id="${channelId}">
+                        <div class="relative">
+                            <img src="${channel.logoUrl || 'https://via.placeholder.com/200'}" 
+                                 alt="${channel.title}" 
+                                 class="w-full h-32 object-cover rounded-lg shadow-md bg-slate-800"
+                                 onerror="this.src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22100%22 height=%22100%22%3E%3Crect width=%22100%22 height=%22100%22 fill=%22%231e293b%22/%3E%3Ctext x=%2250%22 y=%2250%22 text-anchor=%22middle%22 dy=%22.3em%22 fill=%22%236b7280%22 font-size=%2212%22%3ETV%3C/text%3E%3C/svg%3E'">
+                            <span class="live-badge">LIVE</span>
+                            ${views > 0 ? `<span class="views-badge"><i class="fas fa-eye"></i> ${formatViews(views)}</span>` : ''}
+                        </div>
+                        <p class="text-center text-sm mt-2 font-semibold truncate px-1">${channel.title}</p>
+                    </div>`;
+                }).join('');
+            } else {
+                categoryChannelsGrid.innerHTML = `
+                    <div class="col-span-full text-center py-10 text-gray-400">
+                        <i class="fas fa-tv text-4xl text-gray-600 mb-4"></i>
+                        <p>No hay canales en esta categoría</p>
+                    </div>
+                `;
+            }
+        }
+
+        function goBackToCategories() {
+            const categoriesGrid = document.getElementById('categories-grid');
+            const categoryChannelsGrid = document.getElementById('category-channels-grid');
+            const backBtn = document.getElementById('back-to-categories-btn');
+            const title = document.getElementById('categories-title');
+
+            categoriesGrid.style.display = 'grid';
+            categoryChannelsGrid.classList.remove('visible');
+            categoryChannelsGrid.style.display = 'none';
+            backBtn.classList.remove('visible');
+            backBtn.style.display = 'none';
+            title.textContent = 'Todas las Categorías';
+        }
+
+        // --- RENDER CATEGORÍAS ---
+        const renderCategoriesPage = () => {
+            const container = document.getElementById('categories-grid');
+            const icons = ['fa-futbol', 'fa-newspaper', 'fa-music', 'fa-gamepad', 'fa-film', 'fa-flag', 'fa-globe', 'fa-tv'];
+            let iconIndex = 0;
+
+            const categories = Object.values(allCategories).filter(cat => cat && cat.name);
+            
+            if (categories.length === 0) {
+                container.innerHTML = '<div class="col-span-full text-center py-10 text-gray-400">No hay categorías disponibles</div>';
+                return;
+            }
+
+            categories.sort((a, b) => a.name.localeCompare(b.name));
+
+            container.innerHTML = categories.map(cat => {
+                const iconClass = icons[iconIndex % icons.length];
+                iconIndex++;
+                
+                const channelCount = Object.values(allChannels).filter(c => c && c.category === cat.name).length;
+                
+                const colors = [
+                    'from-red-600/20 to-red-900/20',
+                    'from-blue-600/20 to-blue-900/20',
+                    'from-green-600/20 to-green-900/20',
+                    'from-yellow-600/20 to-yellow-900/20',
+                    'from-purple-600/20 to-purple-900/20',
+                    'from-pink-600/20 to-pink-900/20',
+                    'from-indigo-600/20 to-indigo-900/20',
+                    'from-teal-600/20 to-teal-900/20'
+                ];
+                const colorIndex = iconIndex % colors.length;
+                
+                return `
+                    <div class="category-card flex flex-col items-center justify-center p-6 rounded-lg shadow-lg text-center bg-gradient-to-br ${colors[colorIndex]} hover:scale-105 transition-all duration-300 border border-slate-700/50"
+                         onclick="showCategoryChannels('${cat.name.replace(/'/g, "\\'")}')">
+                        <i class="fas ${iconClass} text-4xl mb-3 text-red-500"></i>
+                        <span class="font-semibold text-lg">${cat.name}</span>
+                        <span class="text-xs text-gray-400 mt-1">${channelCount} canales</span>
+                    </div>`;
+            }).join('');
+
+            const categoryChannelsGrid = document.getElementById('category-channels-grid');
+            if (categoryChannelsGrid.classList.contains('visible')) {
+                goBackToCategories();
+            }
+        };
+
+        // --- BANNERS ---
+        const renderBanners = (banners) => {
+            const container = document.getElementById('banner-carousel');
+            if (!banners || Object.keys(banners).length === 0) {
+                container.innerHTML = '<div class="w-full h-full bg-gradient-to-r from-red-600 to-blue-600 flex items-center justify-center text-2xl font-bold">TV EN VIVO</div>';
+                return;
+            }
+            
+            if (bannerInterval) {
+                clearInterval(bannerInterval);
+                bannerInterval = null;
+            }
+            
+            container.innerHTML = '';
+            const bannerIds = Object.keys(banners);
+            const validBanners = bannerIds.filter(key => banners[key] && banners[key].imageUrl);
+
+            if (validBanners.length === 0) {
+                container.innerHTML = '<div class="w-full h-full bg-gradient-to-r from-red-600 to-blue-600 flex items-center justify-center text-2xl font-bold">TV EN VIVO</div>';
+                return;
+            }
+
+            validBanners.forEach((key, index) => {
+                const bannerEl = document.createElement('img');
+                bannerEl.src = banners[key].imageUrl;
+                bannerEl.className = `absolute w-full h-full object-cover transition-opacity duration-1000 ${index === 0 ? 'opacity-100' : 'opacity-0'}`;
+                bannerEl.loading = 'lazy';
+                container.appendChild(bannerEl);
+            });
+
+            const bannerImages = container.querySelectorAll('img');
+            if (bannerImages.length > 1) {
+                currentBannerIndex = 0;
+                bannerInterval = setInterval(() => {
+                    bannerImages.forEach(img => img.classList.remove('opacity-100'));
+                    currentBannerIndex = (currentBannerIndex + 1) % bannerImages.length;
+                    bannerImages[currentBannerIndex].classList.add('opacity-100');
+                }, 5000);
+            }
+        };
+
+        // --- RENDER CANALES EN HOME (CON VISTAS) ---
+        const renderHomePage = () => {
+            const container = document.getElementById('channels-carousels-container');
+            if (!container) return;
+            
+            const categoryIds = Object.keys(allCategories);
+            if (categoryIds.length === 0) {
+                container.innerHTML = '<div class="text-center py-10 text-gray-400">Cargando canales...</div>';
+                return;
+            }
+            
+            container.innerHTML = '';
+            let hasChannels = false;
+            
+            const sortedCategories = categoryIds.sort((a, b) => {
+                const nameA = allCategories[a]?.name || '';
+                const nameB = allCategories[b]?.name || '';
+                return nameA.localeCompare(nameB);
+            });
+            
+            sortedCategories.forEach(catId => {
+                const category = allCategories[catId];
+                if (!category || !category.name) return;
+
+                const channelsInCategory = Object.entries(allChannels).filter(([id, channel]) => 
+                    channel && channel.category === category.name && channel.logoUrl && channel.streamUrl
+                );
+
+                if (channelsInCategory.length > 0) {
+                    hasChannels = true;
+                    const section = document.createElement('div');
+                    section.className = 'mb-8';
+                    
+                    let channelsHTML = '';
+                    channelsInCategory.forEach(([channelId, channel]) => {
+                        const views = channelViews[channelId] || 0;
+                        channelsHTML += `
+                            <div class="flex-shrink-0 w-32 md:w-40 mr-4 channel-card relative" onclick="playChannel('${channelId}')" data-channel-id="${channelId}">
+                                <div class="relative">
+                                    <img src="${channel.logoUrl}" alt="${channel.title}" class="w-full h-32 md:h-40 object-cover rounded-lg shadow-md bg-slate-800" 
+                                         onerror="this.src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22100%22 height=%22100%22%3E%3Crect width=%22100%22 height=%22100%22 fill=%22%231e293b%22/%3E%3Ctext x=%2250%22 y=%2250%22 text-anchor=%22middle%22 dy=%22.3em%22 fill=%22%236b7280%22 font-size=%2212%22%3ETV%3C/text%3E%3C/svg%3E'">
+                                    <span class="live-badge">LIVE</span>
+                                    ${views > 0 ? `<span class="views-badge"><i class="fas fa-eye"></i> ${formatViews(views)}</span>` : ''}
+                                </div>
+                                <p class="text-center text-sm mt-2 font-semibold truncate px-1">${channel.title}</p>
+                            </div>`;
+                    });
+
+                    if (channelsHTML) {
+                        section.innerHTML = `
+                            <div class="flex items-center mb-4">
+                                <i class="fas ${category.icon || 'fa-tv'} text-red-500 mr-2"></i>
+                                <h2 class="text-xl font-bold">${category.name}</h2>
+                                <span class="ml-2 text-xs text-gray-400">(${channelsInCategory.length} canales)</span>
+                            </div>
+                            <div class="flex overflow-x-auto pb-4 no-scrollbar gap-2">
+                                ${channelsHTML}
+                            </div>`;
+                        container.appendChild(section);
+                    }
+                }
+            });
+
+            if (!hasChannels) {
+                container.innerHTML = `
+                    <div class="text-center py-10">
+                        <i class="fas fa-tv text-4xl text-gray-600 mb-4"></i>
+                        <p class="text-gray-400">No hay canales disponibles</p>
+                        <p class="text-sm text-gray-500 mt-2">Agrega canales desde la base de datos</p>
+                    </div>
+                `;
+            }
+        };
+
+        // --- SEARCH ---
+        const searchInput = document.getElementById('search-input');
+        const searchResultsContainer = document.getElementById('search-results');
+
+        searchInput.addEventListener('input', (e) => {
+            const searchTerm = e.target.value.toLowerCase().trim();
+            if (searchTerm.length < 2) {
+                searchResultsContainer.innerHTML = '<p class="col-span-full text-center text-gray-400">Escribe al menos 2 caracteres para buscar.</p>';
+                return;
+            }
+
+            const results = Object.entries(allChannels).filter(([id, channel]) => 
+                channel && channel.title && channel.title.toLowerCase().includes(searchTerm)
+            );
+
+            if (results.length > 0) {
+                searchResultsContainer.innerHTML = results.map(([channelId, channel]) => {
+                    const views = channelViews[channelId] || 0;
+                    if (channel && channel.logoUrl) {
+                        return `
+                        <div class="cursor-pointer channel-card relative" onclick="playChannel('${channelId}')" data-channel-id="${channelId}">
+                            <img src="${channel.logoUrl}" alt="${channel.title}" class="w-full h-32 object-cover rounded-lg shadow-md bg-slate-800" 
+                                 onerror="this.src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22100%22 height=%22100%22%3E%3Crect width=%22100%22 height=%22100%22 fill=%22%231e293b%22/%3E%3Ctext x=%2250%22 y=%2250%22 text-anchor=%22middle%22 dy=%22.3em%22 fill=%22%236b7280%22 font-size=%2212%22%3ETV%3C/text%3E%3C/svg%3E'">
+                            <span class="live-badge">LIVE</span>
+                            ${views > 0 ? `<span class="views-badge"><i class="fas fa-eye"></i> ${formatViews(views)}</span>` : ''}
+                            <p class="text-center text-xs mt-1 font-semibold truncate px-1">${channel.title}</p>
+                        </div>`;
+                    }
+                    return '';
+                }).join('');
+            } else {
+                searchResultsContainer.innerHTML = '<p class="col-span-full text-center text-gray-400">No se encontraron canales que coincidan con tu búsqueda.</p>';
+            }
+        });
+
+        // --- LOAD DATA FROM FIREBASE ---
+        const loadInitialData = () => {
+            const channelsRef = db.ref('channels');
+            const categoriesRef = db.ref('categories');
+            const bannersRef = db.ref('banners');
+
+            console.log('📡 Cargando datos desde Firebase...');
+
+            bannersRef.on('value', snapshot => {
+                const data = snapshot.val();
+                console.log('📸 Banners cargados:', data ? Object.keys(data).length : 0);
+                renderBanners(data);
+            });
+
+            categoriesRef.on('value', snapshot => {
+                allCategories = snapshot.val() || {};
+                console.log('📂 Categorías cargadas:', Object.keys(allCategories).length);
+                renderCategoriesPage();
+                renderHomePage();
+            });
+
+            channelsRef.on('value', snapshot => {
+                allChannels = snapshot.val() || {};
+                console.log('📺 Canales cargados:', Object.keys(allChannels).length);
+                renderCategoriesPage();
+                renderHomePage();
+            });
+
+            // Inicializar vistas
+            initViews();
+        };
+
+        // --- APP INIT ---
+        document.addEventListener('DOMContentLoaded', () => {
+            console.log('🚀 App iniciada correctamente');
+            showPage('home-page');
+            loadInitialData();
+            
+            document.getElementById('back-to-categories-btn').addEventListener('click', goBackToCategories);
+        });
+
+        // Exponer funciones globales
+        window.playChannel = playChannel;
+        window.goBack = goBack;
+        window.reconnectStream = reconnectStream;
+        window.changeQuality = changeQuality;
+        window.showCategoryChannels = showCategoryChannels;
+        window.goBackToCategories = goBackToCategories;
+        window.showFaq = showFaq;
+        window.closeFaq = closeFaq;
+        window.openDonationModal = openDonationModal;
+        window.closeDonationModal = closeDonationModal;
+        window.openAdminModal = openAdminModal;
+        window.closeAdminModal = closeAdminModal;
+        window.openPayPal = openPayPal;
+        window.openBankInfo = openBankInfo;
+        window.openCryptoInfo = openCryptoInfo;
+        window.openQRInfo = openQRInfo;
+        window.copyText = copyText;
+        window.showToastMessage = showToastMessage;
+        window.formatViews = formatViews;
+        window.registerGlobalView = registerGlobalView;
+        window.getRandomViews = getRandomViews;
+        window.loadM3UFromUrl = loadM3UFromUrl;
+        window.parseM3U = parseM3U;
+    </script>
+</body>
+</html>
